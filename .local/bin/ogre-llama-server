@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# ogre-llama-server -- choose the llama-server binary ogre's llama.cpp backend runs.
+#
+# ogre.service points OGRE_LLAMA_SERVER here instead of at a fixed path. A model
+# like Legion (GGUF arch `qwen4exp`) needs a qwen4-aware llama.cpp, newer than
+# Arch's `llama-cpp` package; the user builds that at ~/tools/llama.cpp. Prefer
+# it when it has been compiled, and otherwise fall back to the packaged
+# `llama-server` on PATH -- which still serves the standard-arch models -- so a
+# fresh `dotctl install` without the local build is not left with a broken ogre.
+set -euo pipefail
+
+custom="$HOME/tools/llama.cpp/build/bin/llama-server"
+if [[ -x "$custom" ]]; then
+  exec "$custom" "$@"
+fi
+exec llama-server "$@"

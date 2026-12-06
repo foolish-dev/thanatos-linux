@@ -72,6 +72,8 @@ fake() {  # fake <name> <body line>...
     'exit 7'
   fake notify-send 'exit 0'
   fake firefox 'exit 0'
+  # The packaged llama-server ogre-llama-server falls back to.
+  fake llama-server 'exit 0'
 }
 
 CASES=0
@@ -470,6 +472,31 @@ expect_rc 1
 expect_call "notify-send reaper No venv at $FHOME/reaper/venv"
 expect_no_call "tmux"
 expect_no_call "firefox"
+end_case
+
+# =============================================================================
+# ogre-llama-server
+# =============================================================================
+# Prefers the locally-built qwen4 llama.cpp when present, else the packaged one.
+
+start_case "ogre-llama-server: prefers the local qwen4 build when present"
+cbin="$FHOME/tools/llama.cpp/build/bin"
+mkdir -p "$cbin"
+{
+  printf '#!%s\n' "$BASH_BIN"
+  printf 'echo "LOCALBUILD $*" >>"%s"\n' "$CALLS"
+} >"$cbin/llama-server"
+chmod +x "$cbin/llama-server"
+run ogre-llama-server -- -m model.gguf -c 32768
+expect_rc 0
+expect_call "LOCALBUILD -m model.gguf -c 32768"
+end_case
+
+start_case "ogre-llama-server: falls back to the packaged llama-server"
+# No ~/tools/llama.cpp build in this case's fresh HOME.
+run ogre-llama-server -- -m model.gguf -c 4096
+expect_rc 0
+expect_call "llama-server -m model.gguf -c 4096"
 end_case
 
 printf '\n%s case(s), %s failed\n' "$CASES" "$FAILED"

@@ -10,14 +10,15 @@ Type=simple
 ExecStart=%h/.cargo/bin/ogre serve
 Environment=OGRE_HOST=127.0.0.1
 Environment=OGRE_PORT=11435
-# ogre's default llama-server is Arch's llama-cpp (/usr/bin/llama-server), which
-# predates the qwen4 pre-tokenizer and fails `unknown pre-tokenizer 'qwen4'` on
-# the Legion (qwen4exp) GGUF. Point ogre at the local qwen4-aware build so every
-# model -- Janus/Thanatos (older archs) and Legion alike -- loads from one newer
-# llama.cpp. Legion is also too large to run at OGRE_CTX below, so it carries a
+# Arch's llama-cpp (/usr/bin/llama-server) predates the qwen4 pre-tokenizer and
+# fails `unknown pre-tokenizer 'qwen4'` on the Legion (qwen4exp) GGUF, so a model
+# like Legion needs the newer local ~/tools/llama.cpp build. The ogre-llama-server
+# wrapper picks that build when it has been compiled, else the packaged binary,
+# so a fresh install without the local build still serves the standard-arch
+# models. Legion is also too large to run at OGRE_CTX below, so it carries a
 # ~/.ogre/models/hf.co_FoolDev_Legion-35B-A3B-MONK.json sidecar pinning it to
 # 32768 (ogre reads a <model>.json ctx_size override next to the GGUF).
-Environment=OGRE_LLAMA_SERVER=%h/tools/llama.cpp/build/bin/llama-server
+Environment=OGRE_LLAMA_SERVER=%h/.local/bin/ogre-llama-server
 # ogre's built-in 4096 is too small for teleia's system prompt + tool schemas.
 # 262144 is the models' full native window. KV cost is f16 and model-dependent:
 # the Janus-35B MoE is cheap (~0.625 GiB / 32K -> ~5 GiB at 262144, fits beside

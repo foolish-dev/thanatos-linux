@@ -115,7 +115,7 @@ dotctl [--repo <path>] [--distro <arch|cachyos|derivative>] <command>
   - [grogu](https://github.com/foolish-dev/grogu). Rebuilt if older than 0.3.24.
   - [teleia](https://github.com/foolish-dev/teleia).
   - [scythe](https://github.com/foolish-dev/scythe).
-  - [ogre](https://github.com/foolish-dev/ogre), plus `llama-cpp` for its `llama-server`.
+  - [ogre](https://github.com/foolish-dev/ogre), plus `llama-cpp` for its `llama-server` (the `ogre-llama-server` wrapper prefers a local `~/tools/llama.cpp` build when present, for qwen4 models).
 - **For the agents.** clangd, rust-analyzer + `rust-src`, Node.js/npm (for `npx` MCP servers), `github-mcp-server-bin`, libsecret, and zenity for the `sudo-askpass` helper.
 - **Offsec.** The default BlackArch categories (`scanner`, `recon`, `webapp`, `exploitation`, `fuzzer`, `cracker`, `networking`). They are installed one package at a time, so a single broken package does not stop the rest. Also Wireshark, Metasploit, Burp Suite and nmap for the quick-launch binds.
 - **Login.**
@@ -230,7 +230,7 @@ MCP clients reach the server through the `scythe-mcp` stdio bridge in `.local/bi
 │   └── testutil.rs                          # shared test helper
 ├── assets/                                  # greetd, SDDM and Plasma files, avatar, skull icon (compiled into dotctl)
 ├── .config/                                 # niri, hypr, noctalia, nvim, kitty, tmux, teleia, opencode, systemd/user, ...
-├── .local/bin/                              # scythe-mcp, scythe-assert-loopback, github-mcp, dotfiles-check, blackarch-*, helpers
+├── .local/bin/                              # scythe-mcp, scythe-assert-loopback, github-mcp, dotfiles-check, blackarch-*, ogre-llama-server, helpers
 ├── .local/share/noctalia/plugins/blackarch/ # the /ba launcher provider
 ├── docs/                                    # banner and screenshots, plus the scripts that generate them
 ├── tests/                                   # hermetic suites, all run in CI
