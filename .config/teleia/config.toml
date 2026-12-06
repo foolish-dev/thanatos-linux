@@ -1,4 +1,4 @@
-# teleia config — the scythe MCP server, plus language servers.
+# teleia config — the upstream HexStrike-AI MCP server, plus language servers.
 # Deployed via dotctl deploy -> ~/.config/teleia/config.toml.
 #
 # teleia speaks stdio JSON-RPC only and passes the parent env through to its
@@ -10,13 +10,16 @@
 # as this same user and can read teleia's own /proc/<pid>/environ. This removes
 # the accident, not the attacker.
 #
-# teleia does no `~` / `$HOME` expansion in command/args; scythe runs through
-# the scythe-mcp wrapper on PATH, so nothing here names a home.
+# teleia does no `~` / `$HOME` expansion in command/args; hexstrike runs through
+# the hexstrike-mcp wrapper on PATH, so nothing here names a home.
 
-[mcps.scythe]
-# ~/.local/bin/scythe-mcp: execs the scythe-mcp binary, aimed at the loopback
-# server.
-command = "scythe-mcp"
+[mcps.hexstrike]
+# ~/.local/bin/hexstrike-mcp: execs the upstream HexStrike-AI FastMCP client
+# from its own Python venv (~/tools/hexstrike-ai/.venv; fastmcp<1 for the v1
+# FastMCP API). It aims at the loopback API and needs a HexStrike-compatible
+# server on :8888 for tool execution — the MCP itself registers either way.
+# Blank the GITHUB/CONTEXT7 tokens this child does not need.
+command = "hexstrike-mcp"
     env     = { GITHUB_PERSONAL_ACCESS_TOKEN = "", CONTEXT7_API_KEY = "" }
 
 
