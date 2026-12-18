@@ -7,30 +7,24 @@ OpenCode ([opencode.ai](https://opencode.ai)) agent + provider + MCP setup for t
 ```text
 .config/opencode/
 ├── opencode.json         # providers, MCP servers, agents
+├── tui.json              # TUI settings (system theme)
 ├── agent/                # agent markdown (prompt + frontmatter)
 │   ├── docs.md           # mirrored from heimdall_opencode
 │   └── git-committer.md  # mirrored from heimdall_opencode
-├── agents.json           # legacy agent metadata (kept for reference)
-├── heimdall_opencode/    # git submodule -- SuperClaude-Org/heimdall_opencode @ dev
-└── package.json          # auto-generated when opencode installs @opencode-ai/plugin
+└── agents.json           # legacy agent metadata (kept for reference)
 ```
 
-`heimdall_opencode/` is a pinned, shallow submodule. It's the upstream source for the agents in `agent/` and the inspiration for the `weather` MCP demo in `opencode.json`. Refresh it with:
-
-```bash
-git submodule update --remote --merge .config/opencode/heimdall_opencode
-```
+The agents in `agent/` and the `weather` MCP demo come from [SuperClaude-Org/heimdall_opencode](https://github.com/SuperClaude-Org/heimdall_opencode). On its first run opencode writes `package.json`, `bun.lock`, `node_modules/` and its own `.gitignore` here, for `@opencode-ai/plugin`; that `.gitignore` keeps all four out of git.
 
 ## Providers
 
-Both providers are local and must be running before use.
+One local provider, `ogre`: the [ogre](https://github.com/foolish-dev/ogre) server (`ogre.service`) that teleia also uses. It must be running before use.
 
-| Key | Endpoint | Use |
+| Key | Endpoint | Models |
 |---|---|---|
-| `ollama` | `http://127.0.0.1:11434/v1` | Default (`jaahas/crow:9b` tool-capable) |
-| `lmstudio` | `http://127.0.0.1:1234/v1` | Crow 9B Heretic variants + Qwen3 14B (see `opencode.json` for capabilities) |
+| `ogre` | `http://127.0.0.1:11435/v1` | `hf.co_FoolDev_Thanatos-27B-HERETIC` (default, 32K window), `hf.co_FoolDev_Janus-35B-HERETIC` (262K), `hf.co_FoolDev_Legion-35B-A3B-MONK` (32K) |
 
-Commented-out stubs for `anthropic` and `google` exist in `opencode.json` for when API keys are available.
+The IDs are ogre's store names (`curl -s 127.0.0.1:11435/api/tags`). Commented-out stubs for `anthropic` and `google` exist in `opencode.json` for when API keys are available.
 
 ## MCP Servers
 
@@ -38,13 +32,13 @@ Commented-out stubs for `anthropic` and `google` exist in `opencode.json` for wh
 |---|---|---|
 | `scythe` | local stdio | Bridges to the scythe-server backend on `127.0.0.1:8888` (managed by `scythe-server.service`) |
 | `context7` | remote (streamable HTTP) | Library docs & code samples — `https://mcp.context7.com/mcp` (bearer auth via `CONTEXT7_API_KEY`, anonymous also works) |
-| `filesystem` | local stdio | `@modelcontextprotocol/server-filesystem`, rooted at `$HOME` |
+| `filesystem` | local stdio | `@modelcontextprotocol/server-filesystem`, limited to the project folders listed in `opencode.json` (missing ones are skipped). `delete_file` and `delete_directory` ask before deleting |
 | `github` | local stdio | GitHub's `github-mcp-server stdio` (AUR `github-mcp-server-bin`, installed by `dotctl install`), started by `~/.local/bin/github-mcp` with its token from the keyring — see the main README's Secrets section |
 | `fetch` | local stdio | `@tokenizin/mcp-npx-fetch` — generic HTTP fetcher |
 | `playwright` | local stdio | `@playwright/mcp` (version-pinned in `opencode.json`) — headless browser automation |
 | `sequential-thinking` | local stdio | `@modelcontextprotocol/server-sequential-thinking` — multi-step reasoning |
-| `memory` | local stdio | `@modelcontextprotocol/server-memory` — session memory store |
-| `weather` | local stdio | `@h1deya/mcp-server-weather` via `opencode x` (demo, from heimdall_opencode) |
+| `memory` | local stdio | `@modelcontextprotocol/server-memory` — knowledge-graph memory, kept in `~/.local/share/opencode/memory.jsonl` so a version bump does not empty it |
+| `weather` | local stdio | `@h1deya/mcp-server-weather` via npx (demo, from heimdall_opencode) |
 
 ## Agents
 
@@ -81,12 +75,9 @@ systemctl --user status scythe-server
 systemctl --user restart scythe-server
 curl -s http://127.0.0.1:8888/health | jq '.'
 
-# LM Studio
-lms-status                        # curl /v1/models
-lms-server                        # start headless server on :1234
-
-# Submodule empty after a plain `git clone`
-git submodule update --init --recursive --depth 1
+# ogre (the model server)
+systemctl --user status ogre
+curl -s http://127.0.0.1:11435/api/tags | jq -r '.models[].name'
 ```
 
 For the full dotfiles setup guide see the [repo README](../../README.md).
