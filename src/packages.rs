@@ -172,7 +172,7 @@ pub(crate) const SCYTHE_TOOL_PACKAGES: &[&str] = &[
     "hakrawler",
     "httpx",
     "jaeles",
-    "katana",
+    "katana-pd",
     "nikto",
     "nuclei",
     "paramspider",
