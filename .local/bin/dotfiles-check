@@ -291,30 +291,6 @@ else
   skip "Scythe not installed ($SCYTHE_SERVER absent -- run \`dotctl install\`)"
 fi
 
-# teleia's one MCP server is the upstream HexStrike-AI client, which
-# ~/.local/bin/hexstrike-mcp runs from the project's own venv. `dotctl install`
-# does not create that venv (a one-time step, in the README), so a missing one
-# is a warning that names the fix, not a failed install. Checked only while the
-# tracked teleia config still runs hexstrike-mcp; builtins only, so the
-# stripped-PATH cases need no grep.
-teleia_uses_hexstrike=0
-if [[ -f "$DOTFILES/.config/teleia/config.toml" ]]; then
-  while IFS= read -r line; do
-    if [[ "$line" =~ ^[[:space:]]*command[[:space:]]*=[[:space:]]*\"hexstrike-mcp\" ]]; then
-      teleia_uses_hexstrike=1
-    fi
-  done <"$DOTFILES/.config/teleia/config.toml"
-fi
-if (( teleia_uses_hexstrike )); then
-  echo "==> teleia's HexStrike MCP"
-  HEXSTRIKE_DIR="$HOME/tools/hexstrike-ai"
-  if [[ -x "$HEXSTRIKE_DIR/.venv/bin/python" && -f "$HEXSTRIKE_DIR/hexstrike_mcp.py" ]]; then
-    ok "HexStrike-AI client and its venv ($HEXSTRIKE_DIR)"
-  else
-    warn "HexStrike-AI client or its venv missing ($HEXSTRIKE_DIR) -- teleia's MCP server cannot start; set it up as the README's \"teleia's HexStrike MCP\" shows"
-  fi
-fi
-
 echo "==> Keyring secrets"
 if ! command -v secret-tool >/dev/null 2>&1; then
   skip "secret-tool not installed (reported above)"

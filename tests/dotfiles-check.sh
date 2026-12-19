@@ -244,14 +244,6 @@ seed_installed() {
   : >"$FROOT/usr/share/noctalia/assets/noctalia-wallpaper.png"
 }
 
-# seed_teleia <command> -- a tracked teleia config whose one MCP server runs
-# <command>, linked into the fake home the way dotctl deploy links it.
-seed_teleia() {
-  mkdir -p "$FREPO/.config/teleia" "$FHOME/.config"
-  printf '[mcps.sec]\ncommand = "%s"\n' "$1" >"$FREPO/.config/teleia/config.toml"
-  ln -sfn "$FREPO/.config/teleia" "$FHOME/.config/teleia"
-}
-
 # run_check [DOTFILES-override] -- run the subject against this case's fixtures
 # with a hermetic HOME. Colour is stripped so the assertions read as the words
 # the script prints.
@@ -701,55 +693,6 @@ expect_rc 0
 expect_out "Scythe not installed"
 expect_out "OK: all checks passed"
 expect_no_out "FAIL"
-end_case
-
-start_case "teleias_hexstrike_client_with_its_venv_is_reported_ok"
-seed_repo
-seed_home
-seed_installed
-seed_teleia hexstrike-mcp
-mkdir -p "$FHOME/tools/hexstrike-ai/.venv/bin"
-: >"$FHOME/tools/hexstrike-ai/hexstrike_mcp.py"
-printf '#!/bin/sh\n' >"$FHOME/tools/hexstrike-ai/.venv/bin/python"
-chmod +x "$FHOME/tools/hexstrike-ai/.venv/bin/python"
-run_check
-expect_rc 0
-expect_out "OK   HexStrike-AI client and its venv"
-expect_out "OK: all checks passed"
-end_case
-
-# Cloned but never given its venv: what a fresh install that skipped the
-# README's one-time step looks like.
-start_case "a_missing_hexstrike_venv_warns_without_failing"
-seed_repo
-seed_home
-seed_installed
-seed_teleia hexstrike-mcp
-mkdir -p "$FHOME/tools/hexstrike-ai"
-: >"$FHOME/tools/hexstrike-ai/hexstrike_mcp.py"
-run_check
-expect_rc 0
-expect_out "WARN HexStrike-AI client or its venv missing"
-expect_no_out "FAIL"
-end_case
-
-start_case "no_hexstrike_check_while_teleia_runs_another_mcp"
-seed_repo
-seed_home
-seed_installed
-seed_teleia scythe-mcp
-run_check
-expect_rc 0
-expect_no_out "HexStrike"
-end_case
-
-start_case "the_tracked_teleia_config_is_the_one_the_hexstrike_check_reads"
-# Drift guard: the check looks for this exact line. If the tracked config stops
-# running hexstrike-mcp, or spells the command differently, the venv check
-# goes quiet; revisit it (and the README's setup section) rather than this.
-grep -Eq '^[[:space:]]*command[[:space:]]*=[[:space:]]*"hexstrike-mcp"' \
-  "$REPO_ROOT/.config/teleia/config.toml" ||
-  note ".config/teleia/config.toml no longer runs hexstrike-mcp; update dotfiles-check's HexStrike section"
 end_case
 
 start_case "a_secret_nobody_stored_warns_and_does_not_fail"

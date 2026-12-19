@@ -42,7 +42,7 @@ This repo is a complete desktop on top of an Arch or CachyOS base. You get a Nir
 - **Wallpaper-driven theming.** The Noctalia hooks run `grogu apply --extract` on every wallpaper change and at login. That repaints the shell palette, GTK/Qt, the Niri/Hyprland borders, the terminals, Neovim and the ASUS keyboard backlight. Video wallpapers are handled by a `live-wallpaper-theme.path` unit.
 - **Fixed crimson where there is no hook.** KDE Plasma, the SDDM login and the text consoles keep the `thanatos` crimson.
 - **Neovim.** lazy.nvim + Mason, with 34 LSPs, 21 formatters/linters and 4 DAP adapters auto-installed. tokyonight is the base, repainted by grogu.
-- **teleia agent** (Mod+T). Runs local models through ogre (`ogre.service`). Its one MCP server is the upstream [HexStrike-AI](https://github.com/0x4m4/hexstrike-ai) client, which drives the Scythe server on `127.0.0.1:8888`; the client's venv is a one-time manual step ([below](#teleias-hexstrike-mcp)). rust-analyzer and clangd are its language servers.
+- **teleia agent** (Mod+T). Runs local models through ogre (`ogre.service`). Wired to the Scythe MCP server (via the `scythe-mcp` bridge to `scythe-server.service` on `127.0.0.1:8888`), plus rust-analyzer and clangd as language servers.
 - **Scythe** offensive-security MCP server, run as a sandboxed systemd user unit that is pinned to loopback.
 - **BlackArch.** The repo is added and seven default tool categories are installed.
 - **Kernel and bootloader.** `dotctl kernel` installs an alternative kernel and adds it to the boot menu.
@@ -199,18 +199,6 @@ secret-tool store --label='Anthropic API key (avante)' service anthropic
 
 An exported `GITHUB_PERSONAL_ACCESS_TOKEN` takes precedence over the keyring.
 
-### teleia's HexStrike MCP
-
-teleia reaches the security tools through the upstream HexStrike-AI MCP client, which `~/.local/bin/hexstrike-mcp` runs from the project's own venv. `dotctl install` does not create it, so set it up once:
-
-```bash
-git clone https://github.com/0x4m4/hexstrike-ai ~/tools/hexstrike-ai
-python -m venv ~/tools/hexstrike-ai/.venv
-~/tools/hexstrike-ai/.venv/bin/pip install 'fastmcp<1' requests
-```
-
-The client imports only `requests` and the `mcp` SDK, which `fastmcp<1` brings in. The rest of the project's `requirements.txt` is for its own server, and `scythe-server.service` serves that API on `127.0.0.1:8888` instead. `dotfiles-check` warns while the venv is missing.
-
 ## Security
 
 [Scythe](https://github.com/foolish-dev/scythe)'s HTTP API is unauthenticated: `/api/command` runs arbitrary shell commands as your user. It must never be reachable from off the machine. `scythe-server.service` layers these protections:
@@ -220,7 +208,7 @@ The client imports only `requests` and the `mcp` SDK, which `fastmcp<1` brings i
 - **Host header.** `scythe-server` rejects any request whose `Host` is not a loopback name. This blocks DNS-rebinding from a browser on the same machine.
 - **Sandbox.** The unit sets `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp` and `NoNewPrivileges`. `InaccessiblePaths=` masks `.ssh`, `.gnupg`, `.claude`, the keyrings and the cloud CLI configs. There are also CPU, memory and task limits.
 
-MCP clients reach the server through a stdio bridge in `.local/bin`: `hexstrike-mcp` (teleia) or `scythe-mcp` (opencode).
+MCP clients (teleia and opencode) reach the server through the `scythe-mcp` stdio bridge in `.local/bin`.
 
 ## Layout
 
@@ -242,7 +230,7 @@ MCP clients reach the server through a stdio bridge in `.local/bin`: `hexstrike-
 │   └── testutil.rs                          # shared test helper
 ├── assets/                                  # greetd, SDDM and Plasma files, avatar, skull icon (compiled into dotctl)
 ├── .config/                                 # niri, hypr, noctalia, nvim, kitty, tmux, teleia, opencode, systemd/user, ...
-├── .local/bin/                              # scythe-mcp, hexstrike-mcp, scythe-assert-loopback, github-mcp, dotfiles-check, blackarch-*, ogre-llama-server, helpers
+├── .local/bin/                              # scythe-mcp, scythe-assert-loopback, github-mcp, dotfiles-check, blackarch-*, ogre-llama-server, helpers
 ├── .local/share/noctalia/plugins/blackarch/ # the /ba launcher provider
 ├── docs/                                    # banner and screenshots, plus the scripts that generate them
 ├── tests/                                   # hermetic suites, all run in CI
