@@ -9,7 +9,7 @@ use crate::login::{setup_noctalia_login, CURSOR_THEME_PKG};
 use crate::packages::{
     aur_helper, ensure_aur_helper, ensure_aur_pkg, ensure_cargo_git, ensure_noctalia_auth_agent,
     ensure_pacman, ensure_pacman_pkg, ensure_pkgfile_db, ensure_rust_analyzer,
-    install_blackarch_categories, optional_pacman, optional_pacman_pkg,
+    install_blackarch_categories, install_scythe_tool_deps, optional_pacman, optional_pacman_pkg,
     DEFAULT_BLACKARCH_CATEGORIES, GROGU_MIN_VERSION,
 };
 use crate::util::{command_exists, info, ok, run, sudo_write, warn};
@@ -633,6 +633,14 @@ pub(crate) fn install(distro: Distro, no_aur_helper: bool) -> Result<()> {
              BlackArch until you rerun `dotctl install`"
         )),
     }
+
+    // The external security tools Scythe drives. Scythe is installed (and its
+    // service enabled) further down, but the MCP backend is only useful if the
+    // CLIs it shells out to are present; install the set Scythe declares in its
+    // own install-tools.sh. After the BlackArch step so the BlackArch-only
+    // names resolve; the installer skips whatever that step already pulled in,
+    // and whatever no repo here carries. Best-effort, like the step above.
+    install_scythe_tool_deps();
 
     // The three tools the "Cybersecurity Quick-Launch" binds start (Mod+Ctrl+W,
     // B and M in both compositor configs). Nothing installed them, so on a

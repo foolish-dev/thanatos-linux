@@ -117,7 +117,7 @@ dotctl [--repo <path>] [--distro <arch|cachyos|derivative>] <command>
   - [scythe](https://github.com/foolish-dev/scythe).
   - [ogre](https://github.com/foolish-dev/ogre), plus `llama-cpp` for its `llama-server` (the `ogre-llama-server` wrapper prefers a local `~/tools/llama.cpp` build when present, for qwen4 models).
 - **For the agents.** clangd, rust-analyzer + `rust-src`, Node.js/npm (for `npx` MCP servers), `github-mcp-server-bin`, libsecret, and zenity for the `sudo-askpass` helper.
-- **Offsec.** The default BlackArch categories (`scanner`, `recon`, `webapp`, `exploitation`, `fuzzer`, `cracker`, `networking`). They are installed one package at a time, so a single broken package does not stop the rest. Also Wireshark, Metasploit, Burp Suite and nmap for the quick-launch binds.
+- **Offsec.** The default BlackArch categories (`scanner`, `recon`, `webapp`, `exploitation`, `fuzzer`, `cracker`, `networking`), plus the external tools Scythe drives — the package set mirrored from Scythe's own `install-tools.sh`. Both are installed resiliently (the whole set in one transaction, then one package at a time if that aborts), so a single broken package does not stop the rest, and names already present or carried by no configured repo are skipped. Also Wireshark, Metasploit, Burp Suite and nmap for the quick-launch binds.
 - **Login.**
   - The Noctalia SDDM theme, set in `/etc/sddm.conf.d/` with `sddm.service` enabled.
   - greetd + ReGreet + cage as a disabled fallback.
@@ -184,6 +184,7 @@ The tmux prefix is `C-a`. `cheat tmux` and `cheat nvim` print those keybinds.
 | teleia MCP servers / LSPs | `.config/teleia/config.toml` |
 | opencode | `.config/opencode/opencode.json` |
 | BlackArch default categories | `DEFAULT_BLACKARCH_CATEGORIES` in `src/packages.rs`. `blackarch-install-all` installs everything. |
+| Scythe tool dependencies | `SCYTHE_TOOL_PACKAGES` in `src/packages.rs`, mirrored from Scythe's `install-tools.sh`. |
 | Git identity | `~/.gitconfig.local` (untracked) |
 
 ### Secrets

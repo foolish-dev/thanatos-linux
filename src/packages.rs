@@ -125,6 +125,115 @@ pub(crate) const DEFAULT_BLACKARCH_CATEGORIES: &[&str] = &[
     "networking",
 ];
 
+/// The external security tools Scythe drives, mirrored verbatim from Scythe's
+/// own `scripts/install-tools.sh` (the upstream source of truth for what the
+/// backend needs on PATH). Mirrored rather than read from the script because
+/// Scythe is `cargo install`-ed from git, not cloned, so the script is not on a
+/// fresh box; keep this list in step with it. These are pacman package names —
+/// many are already pulled in by the BlackArch categories above, and
+/// [`install_scythe_tool_deps`] skips those and any name no configured repo
+/// carries (AUR-only or renamed), so the overlap and the gaps both cost nothing.
+/// curl-only endpoints (api_fuzzer, api_schema_analyzer, graphql_scanner,
+/// jwt_analyzer) and Scythe's internal engines (browser-agent,
+/// burpsuite-alternative, http-framework) need no package and are absent, as
+/// they are upstream.
+pub(crate) const SCYTHE_TOOL_PACKAGES: &[&str] = &[
+    // recon / network
+    "amass",
+    "anew",
+    "arp-scan",
+    "autorecon",
+    "dnsenum",
+    "dnsrecon",
+    "dnsx",
+    "enum4linux",
+    "enum4linux-ng",
+    "fierce",
+    "masscan",
+    "naabu",
+    "nbtscan",
+    "netexec",
+    "nmap",
+    "rustscan",
+    "subfinder",
+    "theharvester",
+    "whois",
+    // web
+    "arjun",
+    "cewl",
+    "dalfox",
+    "dirb",
+    "dirsearch",
+    "dotdotpwn",
+    "feroxbuster",
+    "ffuf",
+    "gau",
+    "gobuster",
+    "hakrawler",
+    "httpx",
+    "jaeles",
+    "katana",
+    "nikto",
+    "nuclei",
+    "paramspider",
+    "qsreplace",
+    "sqlmap",
+    "sslscan",
+    "testssl.sh",
+    "uro",
+    "wafw00f",
+    "waybackurls",
+    "wfuzz",
+    "whatweb",
+    "wpscan",
+    "x8",
+    "xsser",
+    "zaproxy",
+    // passwords / smb
+    "hashcat",
+    "hashid",
+    "hashpump",
+    "hydra",
+    "john",
+    "medusa",
+    "responder",
+    "smbmap",
+    "smbclient",
+    // binary / RE / exploit  (binutils -> strings+objdump, metasploit -> msfvenom)
+    "angr",
+    "binutils",
+    "binwalk",
+    "checksec",
+    "foremost",
+    "gdb",
+    "gdb-peda",
+    "ghidra",
+    "metasploit",
+    "one_gadget",
+    "pwninit",
+    "python-pwntools",
+    "radare2",
+    "ropgadget",
+    "ropper",
+    "steghide",
+    "perl-image-exiftool",
+    "tinyxxd",
+    "volatility",
+    "volatility3",
+    // cloud / container
+    "checkov",
+    "clair",
+    "docker-bench-security",
+    "falco",
+    "kube-bench",
+    "kube-hunter",
+    "pacu",
+    "prowler",
+    "scout-suite",
+    "terrascan",
+    "trivy",
+];
+
 /// `blackarch-<cat>` for each category. Pure, so the prefixing is unit-tested
 /// without pacman.
 fn blackarch_group_names(categories: &[&str]) -> Vec<String> {
@@ -242,25 +351,39 @@ pub(crate) fn install_blackarch_categories(categories: &[&str]) {
         todo.len(),
         groups.len()
     ));
-    // Fast path: install the whole set in ONE transaction so pacman's install
-    // hooks run once, not once per package — minutes instead of an hour on a
-    // fresh box's large `todo`.
+    install_missing_pkgs(
+        "BlackArch categories",
+        ", or `blackarch-install-all` for the full set",
+        &todo,
+    );
+}
+
+/// Install `pkgs` — an already-resolved list of missing packages — resiliently.
+/// Shared by [`install_blackarch_categories`] and [`install_scythe_tool_deps`].
+///
+/// Fast path first: the whole set in ONE `pacman` transaction, so pacman's
+/// install hooks (man-db, icon/mime caches, `.install` scriptlets) run once, not
+/// once per package — minutes instead of an hour on a fresh box's large list. If
+/// that aborts it retries one at a time, so a broken or conflicting package
+/// (pacman's transaction is atomic — it installed nothing) skips only itself.
+/// The batch also fails for systemic reasons that aren't package-level — the
+/// pacman db lock held, sudo declined, mirrors unreachable — where a per-package
+/// pass is pure waste; the loop bails after 10 straight failures with nothing
+/// installed rather than grinding the whole list. One sudo wraps the loop: a
+/// single password prompt, and pacman's stdin stays free (`</dev/null` per call
+/// keeps it so). Packages are positional args (`"$@"`), never interpolated into
+/// the script, so a package name cannot break out of it.
+///
+/// `noun` names the set in the log lines; `rerun_hint` is appended to the
+/// nothing-installed warning (the BlackArch caller points at its bulk installer;
+/// Scythe passes `""`).
+fn install_missing_pkgs(noun: &str, rerun_hint: &str, pkgs: &[String]) {
     let mut batch: Vec<&str> = vec!["pacman", "-S", "--needed", "--noconfirm"];
-    batch.extend(todo.iter().map(String::as_str));
+    batch.extend(pkgs.iter().map(String::as_str));
     if run("sudo", &batch).is_ok() {
-        ok("BlackArch categories installed");
+        ok(&format!("{noun} installed"));
         return;
     }
-    // The batch exited non-zero. That's usually a broken/conflicting package
-    // (pacman's transaction is atomic — it installed nothing), so retry one at
-    // a time: genuine breakage then skips only itself. But the batch also fails
-    // for systemic reasons that aren't package-level — the pacman db lock held,
-    // sudo declined, mirrors unreachable — where a per-package pass is pure
-    // waste; the loop bails after 10 straight failures with nothing installed
-    // rather than grinding all of `todo`. One sudo wraps the whole loop: a
-    // single password prompt, and pacman's stdin stays free (`</dev/null` per
-    // call keeps it so). Packages are positional args (`"$@"`), never
-    // interpolated into the script, so a package name cannot break out of it.
     warn(
         "Batch install failed — retrying one at a time so genuine breakage \
          skips only itself ...",
@@ -281,16 +404,67 @@ pub(crate) fn install_blackarch_categories(categories: &[&str]) {
          fi; done; \
          printf '==> %d installed/present, %d skipped\\n' \"$ok\" \"$fail\"; \
          [ \"$ok\" -gt 0 ]";
-    let mut args: Vec<&str> = vec!["bash", "-c", script, "blackarch-categories"];
-    args.extend(todo.iter().map(String::as_str));
+    let mut args: Vec<&str> = vec!["bash", "-c", script, "pkg-install"];
+    args.extend(pkgs.iter().map(String::as_str));
     if let Err(e) = run("sudo", &args) {
         warn(&format!(
-            "No BlackArch category tools could be installed: {e} — rerun \
-             `dotctl install`, or `blackarch-install-all` for the full set"
+            "No {noun} could be installed: {e} — rerun `dotctl install`{rerun_hint}"
         ));
     } else {
-        ok("BlackArch categories installed (any skipped packages are listed above)");
+        ok(&format!(
+            "{noun} installed (any skipped packages are listed above)"
+        ));
     }
+}
+
+/// Install the external security tools Scythe drives ([`SCYTHE_TOOL_PACKAGES`]),
+/// so teleia's Scythe MCP backend actually runs commands rather than only
+/// registering them. Scythe builds a command line and runs whatever is on PATH;
+/// it installs nothing itself, and tolerates a missing tool (the call just
+/// errors), so this is best-effort and warn-and-continue like
+/// [`install_blackarch_categories`] — never a `?` that aborts `install()`.
+///
+/// Mirrors Scythe's own `scripts/install-tools.sh`: filter out the packages
+/// already installed, then skip and report any remaining name no configured
+/// repo carries (AUR-only or renamed), and resiliently install the rest. The
+/// already-installed filter runs first so a box that has everything spends one
+/// `pacman -Qq` and no per-package `-Si` probes.
+pub(crate) fn install_scythe_tool_deps() {
+    if !command_exists("pacman") {
+        return;
+    }
+    let all: Vec<String> = SCYTHE_TOOL_PACKAGES.iter().map(|p| p.to_string()).collect();
+    let total = all.len();
+    let not_installed = filter_installed(all, &installed_pkgs());
+    if not_installed.is_empty() {
+        ok(&format!(
+            "All {total} Scythe tool dependencies already installed"
+        ));
+        return;
+    }
+    // Of the missing, which can this box actually get? `pacman -Si` succeeds
+    // only for a name some enabled repo carries; the rest (AUR-only, or renamed
+    // in BlackArch/extra) are skipped and reported, exactly as install-tools.sh
+    // does — one missing name never aborts the set.
+    let (todo, unavailable): (Vec<String>, Vec<String>) =
+        not_installed.into_iter().partition(|p| repo_has_pkg(p));
+    if !unavailable.is_empty() {
+        warn(&format!(
+            "Scythe tool dependencies not in any configured repo, skipped \
+             (look in the AUR or under another name): {}",
+            unavailable.join(" ")
+        ));
+    }
+    if todo.is_empty() {
+        ok("All available Scythe tool dependencies already installed");
+        return;
+    }
+    info(&format!(
+        "Installing {} Scythe tool dependencies of {total} (the rest are \
+         already present or unavailable) ...",
+        todo.len()
+    ));
+    install_missing_pkgs("Scythe tool dependencies", "", &todo);
 }
 
 /// AUR helpers dotctl knows how to drive, most preferred first. Both accept
@@ -827,6 +1001,23 @@ mod tests {
                 "{c} must not already carry the blackarch- prefix"
             );
             assert!(!c.is_empty());
+        }
+    }
+
+    #[test]
+    fn scythe_tool_packages_are_unique_nonempty_names() {
+        // The list is fed straight to pacman, so each entry must be one bare
+        // package name; a duplicate would waste an `-Si` probe and a blank or
+        // space-bearing entry would be a typo in the mirror of install-tools.sh.
+        assert!(!SCYTHE_TOOL_PACKAGES.is_empty());
+        let mut seen = std::collections::HashSet::new();
+        for p in SCYTHE_TOOL_PACKAGES {
+            assert!(!p.is_empty(), "empty package name");
+            assert!(
+                !p.contains(char::is_whitespace),
+                "package name carries whitespace: {p:?}"
+            );
+            assert!(seen.insert(*p), "duplicate package: {p}");
         }
     }
 
