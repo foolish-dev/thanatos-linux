@@ -274,8 +274,9 @@ Type=simple
 ExecStart=/bin/true
 Restrt=on-failure
 UNIT
-  if XDG_RUNTIME_DIR="$SCRATCH" systemd-analyze verify --user "$SCRATCH/probe.service" 2>&1 \
-       | grep -q "Unknown key"; then
+  # Process substitution, not a pipe: under pipefail an early-exiting grep -q
+  # could SIGPIPE systemd-analyze and turn a match into a miss (SC2337).
+  if grep -q "Unknown key" < <(XDG_RUNTIME_DIR="$SCRATCH" systemd-analyze verify --user "$SCRATCH/probe.service" 2>&1); then
     UNIT_TOOL=systemd-analyze
   fi
 fi

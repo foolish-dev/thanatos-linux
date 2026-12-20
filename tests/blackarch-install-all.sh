@@ -84,8 +84,8 @@ bad() {
   printf '  \033[31m✗\033[0m %s\n' "$1"
 }
 eq() { if [ "$1" = "$2" ]; then good; else bad "$3 (got '$1', want '$2')"; fi; }
-has() { if printf '%s' "$1" | grep -qF -- "$2"; then good; else bad "missing '$2' $3"; fi; }
-hasnt() { if printf '%s' "$1" | grep -qF -- "$2"; then bad "unexpected '$2' $3"; else good; fi; }
+has() { if grep -qF -- "$2" <<<"$1"; then good; else bad "missing '$2' $3"; fi; }
+hasnt() { if grep -qF -- "$2" <<<"$1"; then bad "unexpected '$2' $3"; else good; fi; }
 
 # ── Guard: no pacman ────────────────────────────────────────────────────────
 out="$(run_script nopacman)" && rc=0 || rc=$?

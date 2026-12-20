@@ -544,7 +544,7 @@ else
   _configs="$(printf '%s\n' "$_body" |
     awk '/for d in \[/{grab = 1; next} grab && /^ *\] \{/{exit} grab' |
     grep -o '"[^"]*"' | tr -d '"' | sed 's|^|.config/|' || true)"
-  _homes="$(printf '%s\n' "$_body" | grep -m1 'for f in \[' |
+  _homes="$(grep -m1 'for f in \[' <<<"$_body" |
     grep -o '"[^"]*"' | tr -d '"' || true)"
   if [[ -z "$_configs" || -z "$_homes" ]]; then
     # The parse, not the lists, is what broke. Say so: a guard that quietly
