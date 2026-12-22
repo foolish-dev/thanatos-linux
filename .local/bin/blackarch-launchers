@@ -238,25 +238,61 @@ log "blackarch-launchers: cached $tools tools -> $cache ($broken left out: their
 # isolated AppDir, so they appear in Kickoff but never in the Noctalia launcher.
 if command -v plasmashell >/dev/null 2>&1; then
   mkdir -p "$bappdir" "$bdirdir" "$menudir"
-  printf '[Desktop Entry]\nType=Directory\nName=BlackArch\nIcon=thanatos-skull\n' \
-    >"$bdirdir/blackarch.directory"
 
-  # One .desktop per tool, tagged X-BlackArch-<group> for each of its groups.
-  declare -A seen_group=()
+  # BlackArch's own blackarch-menus package ships a "BlackArch" Kickoff submenu
+  # with one subgroup per group (X-BlackArch-AI, X-BlackArch-Anti-Forensic, ...,
+  # in /etc/xdg/menus/applications-merged/X-BlackArch.menu) -- but only for the
+  # ~1200 tools that carry a .desktop. When it is present, graft OUR entries (the
+  # full CLI set) onto those exact subgroups: same display name, .directory and
+  # X-BlackArch-<Token> casing, so XDG same-name menu-merging folds the two into
+  # one "BlackArch" menu. Without that alignment Kickoff shows a parallel
+  # lower-cased duplicate of every group ("AI" beside "Ai", ...). Our entries
+  # stay in the isolated AppDir, so they never reach the Noctalia launcher. Off a
+  # box without blackarch-menus we build the whole self-contained tree ourselves.
+  # BLACKARCH_ROOT (tests only) prefixes it, so a hermetic run points at an
+  # absent file and takes the self-contained path below.
+  bamenu="${BLACKARCH_ROOT:-}/etc/xdg/menus/applications-merged/X-BlackArch.menu"
+  declare -A ba_token=()   # lowercased group short -> BlackArch's exact token
+  if [ -r "$bamenu" ]; then
+    while read -r line; do
+      t="${line#X-BlackArch-}"
+      [ -n "$t" ] && ba_token[${t,,}]="$t"
+    done < <(grep -oE 'X-BlackArch-[A-Za-z0-9-]+' "$bamenu" | sort -u)
+  fi
+  merge=$([ "${#ba_token[@]}" -gt 0 ] && echo 1 || echo 0)
+
+  # Top-level BlackArch directory: merge into BlackArch's (its name + skull icon)
+  # when present, else supply our own.
+  if [ "$merge" = 1 ]; then
+    top_dir="BlackArch.directory"
+  else
+    printf '[Desktop Entry]\nType=Directory\nName=BlackArch\nIcon=thanatos-skull\n' \
+      >"$bdirdir/blackarch.directory"
+    top_dir="blackarch.directory"
+  fi
+
+  # One .desktop per tool, tagged for each of its groups. A group BlackArch's own
+  # menu also carries resolves to its exact token (so our entry lands in that same
+  # subgroup); any other keeps the self-contained lower-cased form.
+  declare -A grp_tok=()    # group short -> BlackArch token (merged) or "" (own subgroup)
   while IFS=$'\t' read -r tool grps bin; do
     cats=""
     IFS=',' read -ra ga <<<"$grps"
     for g in "${ga[@]}"; do
       [ -n "$g" ] || continue
-      cats="${cats}X-BlackArch-${g};"
-      seen_group[$g]=1
+      tk="${ba_token[$g]:-}"
+      grp_tok[$g]="$tk"
+      cats="${cats}X-BlackArch-${tk:-$g};"
     done
     [ -n "$cats" ] || continue
     printf '[Desktop Entry]\nType=Application\nName=%s\nComment=BlackArch %s\nExec=kitty --hold -e %s\nTerminal=false\nIcon=utilities-terminal\nCategories=%s\n' \
       "$tool" "$grps" "$bin" "$cats" >"$bappdir/$tool.desktop"
   done <"$cache"
 
-  # The menu tree, pulling the isolated AppDir in: BlackArch > <group>.
+  # The menu tree: our isolated AppDir, grafted onto the BlackArch submenu. A
+  # group BlackArch also has reuses its <Name>/<Directory>/<Category> exactly, so
+  # XDG same-name merging folds our entries into that subgroup instead of a
+  # lower-cased duplicate; a group BlackArch lacks gets its own subgroup as before.
   {
     printf '%s\n' '<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/menu-1.0.dtd">'
     printf '%s\n' '<Menu>'
@@ -265,16 +301,22 @@ if command -v plasmashell >/dev/null 2>&1; then
     printf '  <DirectoryDir>%s</DirectoryDir>\n' "$bdirdir"
     printf '  <Menu>\n'
     printf '    <Name>BlackArch</Name>\n'
-    printf '    <Directory>blackarch.directory</Directory>\n'
+    printf '    <Directory>%s</Directory>\n' "$top_dir"
   } >"$menufile"
-  for g in $(printf '%s\n' "${!seen_group[@]}" | sort); do
-    printf '[Desktop Entry]\nType=Directory\nName=%s\nIcon=utilities-terminal\n' "${g^}" \
-      >"$bdirdir/blackarch-$g.directory"
+  for g in $(printf '%s\n' "${!grp_tok[@]}" | sort); do
+    tk="${grp_tok[$g]}"
+    if [ -n "$tk" ]; then
+      name="$tk"; dir="BlackArch-${tk}.directory"; cat="X-BlackArch-${tk}"
+    else
+      name="BlackArch-${g}"; dir="blackarch-${g}.directory"; cat="X-BlackArch-${g}"
+      printf '[Desktop Entry]\nType=Directory\nName=%s\nIcon=utilities-terminal\n' "${g^}" \
+        >"$bdirdir/$dir"
+    fi
     {
       printf '    <Menu>\n'
-      printf '      <Name>BlackArch-%s</Name>\n' "$g"
-      printf '      <Directory>blackarch-%s.directory</Directory>\n' "$g"
-      printf '      <Include><And><Category>X-BlackArch-%s</Category></And></Include>\n' "$g"
+      printf '      <Name>%s</Name>\n' "$name"
+      printf '      <Directory>%s</Directory>\n' "$dir"
+      printf '      <Include><And><Category>%s</Category></And></Include>\n' "$cat"
       printf '    </Menu>\n'
     } >>"$menufile"
   done
@@ -283,7 +325,7 @@ if command -v plasmashell >/dev/null 2>&1; then
     printf '%s\n' '</Menu>'
   } >>"$menufile"
 
-  log "blackarch-launchers: KDE menu -> $tools tools in ${#seen_group[@]} groups"
+  log "blackarch-launchers: KDE menu -> $tools tools in ${#grp_tok[@]} groups (merge=$merge)"
   # Rebuild Kickoff's menu cache on a live session so it shows at once.
   command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 >/dev/null 2>&1 || true
 fi

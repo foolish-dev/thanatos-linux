@@ -149,6 +149,10 @@ line_hasnt() {
 file_has() {
   if [ -f "$1" ] && grep -qF -- "$2" "$1"; then good; else bad "missing in ${1##*/}: $2"; fi
 }
+# a file does not contain a substring
+file_hasnt() {
+  if [ -f "$1" ] && grep -qF -- "$2" "$1"; then bad "unexpected in ${1##*/}: $2"; else good; fi
+}
 
 TAB=$'\t'
 
@@ -228,6 +232,37 @@ file_has "$X5/blackarch/applications/sqlmap.desktop" "X-BlackArch-webapp;"
 # the menu pulls the isolated AppDir in and includes the group by category
 file_has "$MENU" "<AppDir>$X5/blackarch/applications</AppDir>"
 file_has "$MENU" "<Category>X-BlackArch-scanner</Category>"
+
+# ── Case 5b: BlackArch's own blackarch-menus present ⇒ merge into its subgroups ─
+# When /etc/xdg/menus/applications-merged/X-BlackArch.menu (shipped by
+# blackarch-menus; BLACKARCH_ROOT-prefixed here) exists, a group it carries
+# reuses its exact X-BlackArch-<Token> casing + <Name>, so XDG same-name merging
+# folds our entry into that one subgroup. A group it lacks keeps the
+# self-contained lower-cased form. Here it carries Scanner but not Webapp.
+mkdir -p "$ROOT/etc/xdg/menus/applications-merged"
+cat >"$ROOT/etc/xdg/menus/applications-merged/X-BlackArch.menu" <<'EOM'
+<Menu><Name>Applications</Name>
+ <Menu><Name>BlackArch</Name><Directory>BlackArch.directory</Directory>
+  <Menu><Name>Scanner</Name><Directory>BlackArch-Scanner.directory</Directory>
+   <Include><Category>X-BlackArch-Scanner</Category></Include></Menu>
+ </Menu>
+</Menu>
+EOM
+X5B="$WORK/x5b"
+run_gen "$X5B" "$PAC_SG" kde
+# merged group: BlackArch's exact casing, its directory, no lower-cased duplicate
+file_has "$X5B/blackarch/applications/nmap.desktop" "Categories=X-BlackArch-Scanner;"
+file_has "$MENU" "<Name>Scanner</Name>"
+file_has "$MENU" "<Directory>BlackArch-Scanner.directory</Directory>"
+file_hasnt "$MENU" "<Name>BlackArch-scanner</Name>"
+# merged top level reuses BlackArch's directory, so we write none of our own
+file_has "$MENU" "<Directory>BlackArch.directory</Directory>"
+hasnt "$X5B/blackarch/desktop-directories/blackarch.directory"
+# a group BlackArch lacks (webapp) still gets the self-contained lower-cased form
+file_has "$X5B/blackarch/applications/sqlmap.desktop" "X-BlackArch-webapp;"
+file_has "$MENU" "<Name>BlackArch-webapp</Name>"
+has "$X5B/blackarch/desktop-directories/blackarch-webapp.directory"
+rm -rf "${ROOT:?}/etc"
 
 # ── Case 6: Plasma gone ⇒ the KDE menu is cleaned, the cache stays ───────────
 run_gen "$X5"
