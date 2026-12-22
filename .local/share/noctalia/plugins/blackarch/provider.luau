@@ -14,9 +14,14 @@ local function cachePath()
   return data .. "/blackarch/tools.tsv"
 end
 
--- Parsed rows: { tool, groups, bin, cat, tool_lc, groups_lc }. Loaded once at
--- start (and on plugin reload); onQuery re-reads only if it is still empty.
-local ALL = {}
+-- The raw index lines, loaded lazily once (see onQuery). Splitting the file
+-- into row strings is cheap; a line is parsed into fields only when it matches
+-- and is rendered, so even the whole ~2600-line set stays within Noctalia's
+-- per-callback CPU budget. The earlier design parsed (regex :match) and built a
+-- row for every line inside onQuery -- that overran the budget, onQuery threw,
+-- and /ba came up empty. Matching and output are both capped now.
+local LINES = nil
+local MAX_RESULTS = 200
 
 -- Tabler glyph per BlackArch group, so a tool carries its category's icon
 -- instead of a bare terminal. Keys are the raw group shorts (t.cat); keep in
@@ -75,46 +80,51 @@ local CATEGORY_GLYPH = {
   wordlist = "list",
 }
 
-local function loadRows()
-  ALL = {}
+-- Load the index into an array of raw line strings, once. gmatch over newlines
+-- is one cheap pass -- no per-line field parsing or lowering here. Done lazily
+-- on the first query (not at module load, where the noctalia API is not always
+-- ready) and cached across queries.
+local function ensureLines()
+  if LINES ~= nil then
+    return
+  end
+  LINES = {}
   local content = noctalia.readFile(cachePath())
   if not content then
     return
   end
   for line in content:gmatch("[^\n]+") do
-    local tool, groups, bin = line:match("^([^\t]+)\t([^\t]*)\t([^\t]+)$")
-    if tool and bin then
-      -- first group (raw short); plugin.toml declares a chip for every group,
-      -- so this always matches a filter-bar label.
-      local cat = groups:match("^([^,]+)")
-      -- Pre-lowercase for the match in onQuery: that callback runs under a CPU
-      -- budget, so the ~2600 :lower() calls per keystroke are done once here
-      -- (at load, off the budget) instead.
-      table.insert(ALL, {
-        tool = tool,
-        groups = groups,
-        bin = bin,
-        cat = cat,
-        tool_lc = tool:lower(),
-        groups_lc = groups:lower(),
-      })
-    end
+    LINES[#LINES + 1] = line
   end
 end
 
-loadRows()
+-- Split one "tool<TAB>groups<TAB>bin" row with plain finds (no regex: a capture
+-- :match per line over the whole set is what overran the budget). cat is the
+-- first group -- a chip the filter bar declares.
+local function parseLine(line)
+  local p1 = line:find("\t", 1, true)
+  if not p1 then
+    return nil
+  end
+  local p2 = line:find("\t", p1 + 1, true)
+  if not p2 then
+    return nil
+  end
+  local tool = line:sub(1, p1 - 1)
+  local bin = line:sub(p2 + 1)
+  if tool == "" or bin == "" then
+    return nil
+  end
+  local groups = line:sub(p1 + 1, p2 - 1)
+  local c = groups:find(",", 1, true)
+  local cat = c and groups:sub(1, c - 1) or groups
+  return tool, groups, bin, cat
+end
 
 function onQuery(query)
+  ensureLines()
   local text = noctalia.string.trim(query):lower()
-  if #ALL == 0 then
-    -- Cache not yet built on first open: try once. NOT re-read on every empty
-    -- query -- parsing the ~2600-line index inside this callback blew its CPU
-    -- budget (onQuery then threw and the /ba category showed nothing). The
-    -- index is read once at load (below); rerun blackarch-launchers then
-    -- toggle the plugin (or restart Noctalia) to pick up newly-installed tools.
-    loadRows()
-  end
-  if #ALL == 0 then
+  if #LINES == 0 then
     launcher.setResults(query, {
       {
         id = "",
@@ -126,16 +136,29 @@ function onQuery(query)
     return
   end
 
+  -- Tool and group names in the cache are all lowercase, so the lowered query
+  -- matches against the raw line with a plain find -- no per-line :lower(). Only
+  -- a matching line is parsed into fields, and output stops at MAX_RESULTS, so
+  -- the per-query work is bounded however large the index is. An empty query
+  -- (just `/ba`) lists the first MAX_RESULTS; type to narrow.
   local rows = {}
-  for _, t in ipairs(ALL) do
-    if text == "" or t.tool_lc:find(text, 1, true) or t.groups_lc:find(text, 1, true) then
-      rows[#rows + 1] = {
-        id = t.bin,
-        title = t.tool,
-        subtitle = t.groups,
-        glyph = CATEGORY_GLYPH[t.cat] or "terminal-2",
-        category = t.cat,
-      }
+  local n = 0
+  for _, line in ipairs(LINES) do
+    if text == "" or line:find(text, 1, true) then
+      local tool, groups, bin, cat = parseLine(line)
+      if tool then
+        n = n + 1
+        rows[n] = {
+          id = bin,
+          title = tool,
+          subtitle = groups,
+          glyph = CATEGORY_GLYPH[cat] or "terminal-2",
+          category = cat,
+        }
+        if n >= MAX_RESULTS then
+          break
+        end
+      end
     end
   end
   launcher.setResults(query, rows)
