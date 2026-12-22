@@ -28,10 +28,15 @@ avatar_path = "~/.config/noctalia/avatar.jpg"
 
 [shell.launcher]
 # Open the launcher grouped by category. Noctalia maps .desktop Categories to a
-# fixed 9-section set (src/launcher/app_provider.cpp), and blackarch-launchers
-# tags each BlackArch tool with its section, so this view organises the ~2600
-# tools (and the rest) into internet/development/system/utilities instead of one
-# flat list. default_view: recent | pinned | all | categories.
+# fixed section set (src/launcher/app_provider.cpp), organising installed apps
+# into internet/development/system/utilities instead of one flat list.
+# default_view: recent | pinned | all | categories.
+#
+# This is the .desktop view only. The BlackArch tool set is NOT here -- those
+# come from the launcher *provider* below (blackarch-launchers writes no
+# .desktop into the scanned dir), so they surface under the `/ba` prefix, the
+# launcher's "Providers" tab, and unprefixed search -- never this categories
+# view.
 default_view = "categories"
 # Tuned for the large BlackArch set: keep the list view -- the tools all carry a
 # generic terminal icon, so an app_grid of identical icons would be unreadable,

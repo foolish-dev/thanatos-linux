@@ -14,8 +14,8 @@ local function cachePath()
   return data .. "/blackarch/tools.tsv"
 end
 
--- Parsed rows: { tool, groups, bin, cat }. Loaded at start and re-read each
--- time the launcher opens (see onQuery).
+-- Parsed rows: { tool, groups, bin, cat, tool_lc, groups_lc }. Loaded once at
+-- start (and on plugin reload); onQuery re-reads only if it is still empty.
 local ALL = {}
 
 -- Tabler glyph per BlackArch group, so a tool carries its category's icon
@@ -87,7 +87,17 @@ local function loadRows()
       -- first group (raw short); plugin.toml declares a chip for every group,
       -- so this always matches a filter-bar label.
       local cat = groups:match("^([^,]+)")
-      table.insert(ALL, { tool = tool, groups = groups, bin = bin, cat = cat })
+      -- Pre-lowercase for the match in onQuery: that callback runs under a CPU
+      -- budget, so the ~2600 :lower() calls per keystroke are done once here
+      -- (at load, off the budget) instead.
+      table.insert(ALL, {
+        tool = tool,
+        groups = groups,
+        bin = bin,
+        cat = cat,
+        tool_lc = tool:lower(),
+        groups_lc = groups:lower(),
+      })
     end
   end
 end
@@ -96,10 +106,12 @@ loadRows()
 
 function onQuery(query)
   local text = noctalia.string.trim(query):lower()
-  if text == "" or #ALL == 0 then
-    -- An empty query is the launcher opening: re-read the index then, so tools
-    -- installed since (and a rerun of blackarch-launchers) show without
-    -- reloading Noctalia. Also covers a cache not yet built on first open.
+  if #ALL == 0 then
+    -- Cache not yet built on first open: try once. NOT re-read on every empty
+    -- query -- parsing the ~2600-line index inside this callback blew its CPU
+    -- budget (onQuery then threw and the /ba category showed nothing). The
+    -- index is read once at load (below); rerun blackarch-launchers then
+    -- toggle the plugin (or restart Noctalia) to pick up newly-installed tools.
     loadRows()
   end
   if #ALL == 0 then
@@ -116,7 +128,7 @@ function onQuery(query)
 
   local rows = {}
   for _, t in ipairs(ALL) do
-    if text == "" or t.tool:lower():find(text, 1, true) or t.groups:lower():find(text, 1, true) then
+    if text == "" or t.tool_lc:find(text, 1, true) or t.groups_lc:find(text, 1, true) then
       rows[#rows + 1] = {
         id = t.bin,
         title = t.tool,
